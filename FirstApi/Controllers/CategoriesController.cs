@@ -1,5 +1,7 @@
-﻿using FirstApi.Data;
+﻿using AutoMapper;
+using FirstApi.Data;
 using FirstApi.Dtos.CategoryDtos;
+using FirstApi.Helpers;
 using FirstApi.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +12,9 @@ namespace FirstApi.Controllers
     [Route("api/[controller]")]
     [ApiController]
     public class CategoriesController
-        (AppDbContext appDbContext)
+        (AppDbContext appDbContext,
+        IMapper mapper
+        )
         : ControllerBase
     {
         [HttpGet]
@@ -19,17 +23,7 @@ namespace FirstApi.Controllers
             var categories = appDbContext.Categories
                 .Include(c=>c.Products)
                 .ToList();
-            var categoriesReturnDto = categories.Select(category => new CategoryReturnDto
-            {
-               
-                Name = category.Name,
-                Description = category.Description,
-                Products = category.Products?.Select(product => new ProductsInCategoryReturnDto
-                {
-                    Id = product.Id,
-                    Name = product.Name
-                }).ToList()
-            }).ToList();
+            var categoriesReturnDto = mapper.Map<List<CategoryReturnDto>>(categories);
             return Ok(categoriesReturnDto);
         }
         [HttpGet("{id}")]
@@ -42,30 +36,13 @@ namespace FirstApi.Controllers
             {
                 return NotFound();
             }
-            var categoryReturnDto = new CategoryReturnDto
-            {
-               
-                Name = category.Name,
-                Description = category.Description,
-                CreatedAt= category.CreatedAt,
-                UpdatedAt= category.UpdatedAt,
-                Products = category.Products?.Select(product => new ProductsInCategoryReturnDto
-                {
-                    Id = product.Id,
-                    Name = product.Name
-                }).ToList()
-            };
+            var categoryReturnDto = mapper.Map<CategoryReturnDto>(category);
             return Ok(categoryReturnDto);
         }
         [HttpPost]
-        public ActionResult<Category> CreateCategory(CategoryCreateDto categoryCreateDto)
+        public ActionResult<Category> CreateCategory([FromForm]CategoryCreateDto categoryCreateDto)
         {
-            var category = new Category
-            {
-                Name = categoryCreateDto.Name,
-                Description = categoryCreateDto.Description,
-                CreatedAt = DateTime.UtcNow
-            };
+            var category =mapper.Map<Category>(categoryCreateDto);
             appDbContext.Categories.Add(category);
             appDbContext.SaveChanges();
             return Ok(category);
@@ -81,18 +58,23 @@ namespace FirstApi.Controllers
         }
 
         [HttpPut("{id}")]
-        public ActionResult UpdateCategory([FromRoute]int id,[FromBody] Category updatedCategory)
+        public ActionResult UpdateCategory([FromRoute]int id,[FromForm] CategoryUpdateDto categoryUpdateDto)
         {
             var category = appDbContext.Categories.Find(id);
             if (category == null)
             {
                 return NotFound();
             }
-            category.Name = updatedCategory.Name;
-            category.Description = updatedCategory.Description;
-            category.UpdatedAt = DateTime.UtcNow;
+            string oldImageUrl = category.ImageUrl;
+            mapper.Map(categoryUpdateDto, category);
+            if (categoryUpdateDto.File != null)
+                FileManager.DeleteFile("images", oldImageUrl);
+            
             appDbContext.SaveChanges();
             return NoContent();
+
+
+
         }
         [HttpDelete("{id}")]
         public ActionResult DeleteCategory(int id)
